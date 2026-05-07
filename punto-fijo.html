@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Punto Fijo Automático</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <style>
+        .table-container { width: 100%; overflow-x: auto; margin-top: 20px; display: none; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; white-space: nowrap; }
+        th, td { border: 1px solid #bdc3c7; padding: 8px; text-align: center; }
+        th { background-color: #a9dfbf; color: #333; font-weight: bold; }
+        tr:nth-child(even) { background-color: #f4fbf7; }
+        .resultado-final { margin-top: 20px; padding: 15px; background-color: #e8f8f5; border-left: 5px solid #1abc9c; font-weight: bold; display: none; }
+        #grafica { width: 100%; height: 500px; margin-top: 20px; display: none; border: 1px solid #ccc; border-radius: 4px; }
+        
+        /* Estilos para la sección de los despejes automáticos */
+        .panel-despejes {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #f8f9f9;
+            border: 1px solid #d5d8dc;
+            border-radius: 5px;
+            display: none;
+        }
+        .despeje-item {
+            padding: 10px;
+            margin: 5px 0;
+            border-radius: 4px;
+            background-color: #fff;
+            border: 1px solid #eee;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .despeje-ganador {
+            background-color: #eafaf1;
+            border-color: #2ecc71;
+            box-shadow: 0 0 5px rgba(46, 204, 113, 0.4);
+        }
+        .success-text { color: #27ae60; font-weight: bold; }
+        .danger-text { color: #e74c3c; font-weight: bold; }
+        .check-icon { font-size: 20px; }
+    </style>
+</head>
+<body>
+    <div class="container" style="max-width: 950px;">
+        <a href="index.html" class="back-link">
+            <span class="back-arrow">&#8592;</span> Regresar al Menú
+        </a>
+
+        <h2>Método de Punto Fijo (Despeje Automático)</h2>
+        
+        <div class="form-group">
+            <label>Función f(x) = 0:</label>
+            <input type="text" id="funcionF" placeholder="Ej: exp(-x) - x">
+        </div>
+        
+        <div class="form-group">
+            <label>Valor inicial (Xo):</label>
+            <input type="number" step="any" id="xi">
+        </div>
+        <div class="form-group">
+            <label>Tolerancia de error E%:</label>
+            <input type="number" step="any" id="tolerancia" placeholder="Ej: 0.001">
+        </div>
+        <button class="btn" onclick="iniciarPuntoFijo()">Encontrar g(x) y Calcular</button>
+
+        <div id="error-msg" style="color: #e74c3c; margin-top: 10px; font-weight: bold; display: none;"></div>
+        
+        <!-- Panel de Despejes Generados Automáticamente -->
+        <div id="panel-despejes" class="panel-despejes">
+            <h3 style="margin-top: 0; color: #2c3e50; border-bottom: 2px solid #3498db; padding-bottom: 5px;">Buscando despejes convergentes...</h3>
+            <div id="lista-despejes"></div>
+        </div>
+
+        <!-- Contenedor de la Gráfica -->
+        <div id="grafica"></div>
+
+        <!-- Contenedor de la Tabla -->
+        <div class="table-container" id="table-container">
+            <table id="tabla-resultados">
+                <thead>
+                    <tr>
+                        <th>iteracion</th>
+                        <th>xi</th>
+                        <th>g(xi)</th>
+                        <th>Ea</th>
+                        <th>E%</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- Filas dinámicas -->
+                </tbody>
+            </table>
+        </div>
+
+        <div class="resultado-final" id="resultado-final"></div>
+    </div>
+
+    <script>
+        function iniciarPuntoFijo() {
+            // Limpiar UI
+            document.getElementById('error-msg').style.display = 'none';
+            document.getElementById('table-container').style.display = 'none';
+            document.getElementById('resultado-final').style.display = 'none';
+            document.getElementById('grafica').style.display = 'none';
+            document.getElementById('panel-despejes').style.display = 'none';
+            const tbody = document.querySelector('#tabla-resultados tbody');
+            tbody.innerHTML = '';
+            const listaDespejes = document.getElementById('lista-despejes');
+            listaDespejes.innerHTML = '';
+
+            // Obtener inputs
+            const fStr = document.getElementById('funcionF').value.trim();
+            const xi_orig = parseFloat(document.getElementById('xi').value);
+            const tol = parseFloat(document.getElementById('tolerancia').value);
+
+            if (!fStr || isNaN(xi_orig) || isNaN(tol)) {
+                mostrarError("Por favor, ingresa la función f(x) y los campos numéricos.");
+                return;
+            }
+
+            try {
+                // Parsear f(x) y derivar
+                const fNode = math.parse(fStr);
+                const dfNode = math.derivative(fNode, 'x');
+                const dfCode = dfNode.compile();
+                let derivada_Xo = dfCode.evaluate({ x: xi_orig });
+
+                // GENERADOR ALGORÍTMICO DE DESPEJES (g(x))
+                // 1. x + f(x)
+                // 2. x - f(x)
+                // 3. x - f(x)/f'(Xo) (Despeje de Relajación Optimizada)
+                
+                let derivConstant = derivada_Xo === 0 ? 1 : derivada_Xo.toFixed(5);
+
+                const generados = [
+                    { tipo: "Despeje Aditivo", ecuacion: `x + (${fStr})` },
+                    { tipo: "Despeje Sustractivo", ecuacion: `x - (${fStr})` },
+                    { tipo: "Despeje Optimizado", ecuacion: `x - (${fStr}) / (${derivConstant})` }
+                ];
+
+                let bestG = null;
+                let minDeriv = Infinity;
+
+                // Mostramos el panel
+                document.getElementById('panel-despejes').style.display = 'block';
+
+                // Evaluar la convergencia de cada despeje generado
+                generados.forEach((candidato, index) => {
+                    try {
+                        let gNode = math.parse(candidato.ecuacion);
+                        let dgNode = math.derivative(gNode, 'x');
+                        let dgCode = dgNode.compile();
+                        let derivAbs = Math.abs(dgCode.evaluate({ x: xi_orig }));
+
+                        let divItem = document.createElement('div');
+                        divItem.className = 'despeje-item';
+                        divItem.id = `despeje-${index}`;
+
+                        let estadoHTML = "";
+                        if (isNaN(derivAbs) || !isFinite(derivAbs)) {
+                            estadoHTML = `<span class="danger-text">Error Matemático</span>`;
+                        } else if (derivAbs < 1) {
+                            estadoHTML = `|g'(Xo)| = ${derivAbs.toFixed(4)} <span class="success-text">Converge</span>`;
+                            if (derivAbs < minDeriv) {
+                                minDeriv = derivAbs;
+                                bestG = { node: gNode, ecuacion: candidato.ecuacion, divId: `despeje-${index}` };
+                            }
+                        } else {
+                            estadoHTML = `|g'(Xo)| = ${derivAbs.toFixed(4)} <span class="danger-text">Diverge</span>`;
+                        }
+
+                        divItem.innerHTML = `
+                            <div>
+                                <strong>${candidato.tipo}:</strong> g(x) = ${candidato.ecuacion}
+                            </div>
+                            <div>${estadoHTML}</div>
+                        `;
+                        listaDespejes.appendChild(divItem);
+
+                    } catch (e) {
+                        console.log("Error analizando candidato", candidato, e);
+                    }
+                });
+
+                if (!bestG) {
+                    let divInfo = document.createElement('div');
+                    divInfo.innerHTML = `<br><span class="danger-text">Ninguno de los despejes algorítmicos generó convergencia pura. Intenta acercar más tu valor de Xo a la raíz real.</span>`;
+                    listaDespejes.appendChild(divInfo);
+                    return;
+                }
+
+                // Resaltar visualmente el ganador con el ✅
+                let ganadorDiv = document.getElementById(bestG.divId);
+                ganadorDiv.classList.add('despeje-ganador');
+                ganadorDiv.innerHTML += `<div class="check-icon">✅ <small style="font-size: 12px; color: #555;">(Ideal)</small></div>`;
+
+                // --- EJECUTAR EL ALGORITMO CON EL g(x) GANADOR ---
+                ejecutarCalculosYGrafica(bestG.node, bestG.ecuacion, xi_orig, tol);
+
+            } catch (err) {
+                mostrarError("Error en la sintaxis matemática de f(x).");
+                console.error(err);
+            }
+        }
+
+        function ejecutarCalculosYGrafica(gNode, gEcuacion, xi_orig, tol) {
+            const tbody = document.querySelector('#tabla-resultados tbody');
+            const gCode = gNode.compile();
+            const g = (x) => gCode.evaluate({ x: x });
+
+            let xi = xi_orig;
+            let iter = 1;
+            const maxIter = 100;
+            let Ep = 100;
+
+            while (iter <= maxIter) {
+                let gxi = g(xi);
+                let xn = gxi; 
+                
+                let Ea = '';
+                let EpStr = '';
+
+                if (iter > 1) {
+                    Ea = Math.abs(xn - xi);
+                    Ep = Math.abs((xn - xi) / xn) * 100;
+                    EpStr = Ep.toFixed(8);
+                }
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${iter}</td>
+                    <td>${xi.toFixed(8)}</td>
+                    <td>${gxi.toFixed(8)}</td>
+                    <td>${iter === 1 ? '' : Ea.toFixed(8)}</td>
+                    <td>${iter === 1 ? '' : EpStr}</td>
+                `;
+                tbody.appendChild(tr);
+
+                if (iter > 1 && Ep < tol) {
+                    xi = xn; 
+                    break;
+                }
+
+                xi = xn;
+                iter++;
+            }
+
+            // --- GRÁFICA GEOGEBRA PARA EL MEJOR g(x) ---
+            const xValues = [];
+            const gValues = []; 
+            const identityValues = []; 
+            
+            let rango = Math.abs(xi - xi_orig);
+            if (rango < 1) rango = 2; 
+
+            const xMin = Math.min(xi_orig, xi) - rango;
+            const xMax = Math.max(xi_orig, xi) + rango;
+            const step = (xMax - xMin) / 500;
+
+            for (let i = xMin; i <= xMax; i += step) {
+                xValues.push(i);
+                gValues.push(g(i));
+                identityValues.push(i);
+            }
+
+            const trazoG = {
+                x: xValues, y: gValues, mode: 'lines', name: 'g(x) ganador',
+                line: { color: '#2A8B7A', width: 3 }, hoverinfo: 'none'
+            };
+
+            const trazoIdentidad = {
+                x: xValues, y: identityValues, mode: 'lines', name: 'y = x',
+                line: { color: '#7f8c8d', width: 2, dash: 'dash' }, hoverinfo: 'none'
+            };
+
+            const trazoRaiz = {
+                x: [xi], y: [xi], mode: 'markers', name: 'Intersección',
+                marker: { color: 'rgba(127, 140, 141, 0.5)', size: 14, line: { color: '#2c3e50', width: 2 } },
+                hoverinfo: 'none'
+            };
+
+            const layout = {
+                showlegend: true, legend: { x: 0.05, y: 0.95, bgcolor: 'rgba(255,255,255,0.8)' },
+                xaxis: { zeroline: true, zerolinewidth: 2, zerolinecolor: '#000000', gridcolor: '#e0e0e0', gridwidth: 1, showline: false },
+                yaxis: { zeroline: true, zerolinewidth: 2, zerolinecolor: '#000000', gridcolor: '#e0e0e0', gridwidth: 1, showline: false },
+                paper_bgcolor: '#ffffff', plot_bgcolor: '#ffffff', margin: { t: 30, b: 30, l: 40, r: 40 },
+                annotations: [{
+                    x: xi, y: xi, xref: 'x', yref: 'y',
+                    text: `Raíz<br>(${xi.toFixed(6)}, ${xi.toFixed(6)})`,
+                    showarrow: true, arrowhead: 0, ax: -40, ay: -40, 
+                    bgcolor: '#ffffff', bordercolor: '#d3d3d3', borderwidth: 1, borderpad: 8,
+                    font: { size: 13, color: '#333' }, shadow: 'rgba(0,0,0,0.1) 2px 2px 5px'
+                }]
+            };
+
+            const config = { displayModeBar: false, responsive: true };
+            document.getElementById('grafica').style.display = 'block';
+            Plotly.newPlot('grafica', [trazoG, trazoIdentidad, trazoRaiz], layout, config);
+
+            document.getElementById('table-container').style.display = 'block';
+            const resultadoFinal = document.getElementById('resultado-final');
+            resultadoFinal.innerHTML = `La raíz exacta calculada es: <strong>${xi.toFixed(8)}</strong>`;
+            resultadoFinal.style.display = 'block';
+        }
+
+        function mostrarError(mensaje) {
+            const errorDiv = document.getElementById('error-msg');
+            errorDiv.textContent = mensaje;
+            errorDiv.style.display = 'block';
+        }
+    </script>
+</body>
+</html>

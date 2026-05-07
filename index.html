@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calculadora de Métodos Numéricos</title>
+    <!-- Mantenemos tu style.css base -->
+    <link rel="stylesheet" href="style.css">
+    <!-- Google Fonts para un look más moderno -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* --- ESTILOS DARK MODE TIPO FIREBASE STUDIO --- */
+        body {
+            /* Fondo oscuro profundo casi negro */
+            background-color: #0b0c10;
+            /* Un sutil degradado radial cálido en el fondo */
+            background-image: radial-gradient(circle at 15% 50%, rgba(255, 152, 0, 0.15) 0%, transparent 40%);
+            font-family: 'Inter', sans-serif;
+            min-height: 100vh;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 40px 20px;
+            color: #ffffff;
+        }
+
+        .index-container {
+            /* Tarjeta principal oscura con ligero borde */
+            background: #14151a;
+            border-radius: 16px;
+            padding: 50px 40px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            max-width: 1050px;
+            width: 100%;
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* Resplandor sutil dentro del contenedor */
+        .index-container::before {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 20%;
+            width: 60%;
+            height: 100px;
+            background: rgba(255, 165, 0, 0.1);
+            filter: blur(50px);
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        .header-section {
+            position: relative;
+            z-index: 1;
+            text-align: left; 
+            margin-bottom: 40px;
+        }
+
+        .header-title {
+            /* Texto con degradado cálido */
+            background: linear-gradient(90deg, #FFC107 0%, #FF5722 50%, #E91E63 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-size: 3.2em;
+            font-weight: 700;
+            margin: 0 0 10px 0;
+            letter-spacing: -1px;
+        }
+
+        .header-subtitle {
+            color: #a0aab2;
+            font-size: 1.3em;
+            font-weight: 400;
+            margin: 0;
+        }
+
+        .grid-dashboard {
+            position: relative;
+            z-index: 1;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 20px;
+        }
+
+        .card {
+            background: #1a1c23;
+            border-radius: 12px;
+            padding: 25px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+            border-color: rgba(255, 152, 0, 0.4); 
+        }
+
+        .card h3 {
+            margin-top: 0;
+            color: #e2e8f0;
+            font-size: 1.15em;
+            font-weight: 600;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            padding-bottom: 12px;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .card a.btn {
+            display: block;
+            background: #252830;
+            color: #b0bec5;
+            text-decoration: none;
+            padding: 12px 16px;
+            border-radius: 6px;
+            margin-bottom: 10px;
+            font-size: 0.95em;
+            font-weight: 500;
+            transition: all 0.2s ease;
+            border: 1px solid transparent;
+        }
+
+        .card a.btn:hover {
+            background: #2c313c;
+            color: #ffffff;
+            border-color: rgba(255, 255, 255, 0.15);
+            padding-left: 20px; 
+        }
+
+        .card a.btn:last-child {
+            margin-bottom: 0;
+        }
+
+        /* --- FIRMA DEL DESARROLLADOR --- */
+        .firma-creador {
+            position: fixed;
+            bottom: 25px;
+            right: 25px;
+            background: rgba(20, 21, 26, 0.9);
+            color: #8b9eb0;
+            padding: 10px 20px;
+            border-radius: 30px;
+            font-size: 14px;
+            font-weight: 500;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            border: 1px solid rgba(255,255,255,0.05);
+            z-index: 1000;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .firma-creador:hover {
+            color: #ffffff;
+            border-color: rgba(255, 152, 0, 0.5);
+        }
+
+        .firma-creador span {
+            color: #FFC107; 
+            font-weight: 600;
+        }
+
+        /* Ocultar el container genérico del style.css solo en el index */
+        div.container:not(.index-container) { display: none; }
+    </style>
+</head>
+<body>
+    <div class="index-container">
+        
+        <div class="header-section">
+            <h1 class="header-title">Métodos Numéricos</h1>
+            <p class="header-subtitle">¿Qué cálculo deseas realizar hoy?</p>
+        </div>
+
+        <div class="grid-dashboard">
+            <!-- SECCIÓN: APROXIMACIÓN -->
+            <div class="card">
+                <h3>Series y Aproximación</h3>
+                <a href="taylor.html" class="btn">Aproximación por Series de Taylor</a>
+            </div>
+
+            <!-- SECCIÓN: MÉTODOS CERRADOS -->
+            <div class="card">
+                <h3>Métodos Cerrados</h3>
+                <a href="biseccion.html" class="btn">Método de Bisección</a>
+                <a href="regla-falsa.html" class="btn">Método de Regla Falsa</a>
+            </div>
+
+            <!-- SECCIÓN: MÉTODOS ABIERTOS -->
+            <div class="card">
+                <h3>Métodos Abiertos</h3>
+                <a href="newton-raphson.html" class="btn">Newton-Raphson</a>
+                <a href="secante.html" class="btn">Método de la Secante</a>
+                <a href="punto-fijo.html" class="btn">Punto Fijo</a>
+            </div>
+
+            <!-- SECCIÓN: POLINOMIOS -->
+            <div class="card">
+                <h3>Resolución (Polinomios)</h3>
+                <a href="muller.html" class="btn">Método de Müller</a>
+                <a href="bairstow.html" class="btn">Método de Bairstow</a>
+                <a href="horner.html" class="btn">Método de Horner (Newton)</a>
+            </div>
+
+            <!-- SECCIÓN: SISTEMAS MULTIVARIABLES -->
+            <div class="card">
+                <h3>Sistemas de Ecuaciones</h3>
+                <a href="newton-raphson-sistemas.html" class="btn">Newton-Raphson (No Lineales NxN)</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- FIRMA EN LA ESQUINA -->
+    <div class="firma-creador">
+        Desarrollado por <span>Jostin Arias</span>
+    </div>
+</body>
+</html>

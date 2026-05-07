@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Método de Regla Falsa</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- Importamos Math.js y Plotly.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <style>
+        .table-container {
+            width: 100%;
+            overflow-x: auto;
+            margin-top: 20px;
+            display: none;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+            white-space: nowrap;
+        }
+        th, td {
+            border: 1px solid #bdc3c7;
+            padding: 8px;
+            text-align: center;
+        }
+        th {
+            background-color: #5dade2;
+            color: white;
+            font-weight: bold;
+        }
+        td:nth-child(6) {
+            color: #27ae60;
+            font-weight: bold;
+        }
+        tr:nth-child(even) {
+            background-color: #f2f4f4;
+        }
+        .resultado-final {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #e8f8f5;
+            border-left: 5px solid #1abc9c;
+            font-weight: bold;
+            display: none;
+        }
+        /* Contenedor de gráfica estilo GeoGebra */
+        #grafica {
+            width: 100%;
+            height: 500px;
+            margin-top: 20px;
+            display: none;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container" style="max-width: 950px;">
+        <a href="index.html" class="back-link">
+            <span class="back-arrow">&#8592;</span> Regresar al Menú
+        </a>
+
+        <h2>Método de Regla Falsa</h2>
+        
+        <div class="form-group">
+            <label>Función f(x):</label>
+            <input type="text" id="funcion" placeholder="Ej: x^3 + 6*x^2 + 15*x - 23">
+            <small style="color: #7f8c8d;">Usa el asterisco (*) para multiplicaciones, ej: 6*x^2</small>
+        </div>
+        <div class="form-group">
+            <label>Límite inferior (a):</label>
+            <input type="number" step="any" id="limiteA">
+        </div>
+        <div class="form-group">
+            <label>Límite superior (b):</label>
+            <input type="number" step="any" id="limiteB">
+        </div>
+        <div class="form-group">
+            <label>Tolerancia de error (%):</label>
+            <input type="number" step="any" id="tolerancia" placeholder="Ej: 0.1">
+        </div>
+        <button class="btn" onclick="calcularReglaFalsa()">Calcular Raíz</button>
+
+        <div id="error-msg" style="color: #e74c3c; margin-top: 10px; font-weight: bold; display: none;"></div>
+
+        <!-- Contenedor de la Gráfica -->
+        <div id="grafica"></div>
+
+        <!-- Contenedor de la Tabla -->
+        <div class="table-container" id="table-container">
+            <table id="tabla-resultados">
+                <thead>
+                    <tr>
+                        <th>iteración</th>
+                        <th>a</th>
+                        <th>b</th>
+                        <th>f(a)</th>
+                        <th>f(b)</th>
+                        <th>c</th>
+                        <th>f(c)</th>
+                        <th>f(a)*f(c)</th>
+                        <th>Er%</th>
+                        <th>Ea</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- Filas dinámicas -->
+                </tbody>
+            </table>
+        </div>
+
+        <div class="resultado-final" id="resultado-final"></div>
+    </div>
+
+    <script>
+        function calcularReglaFalsa() {
+            // Limpiar resultados anteriores
+            document.getElementById('error-msg').style.display = 'none';
+            document.getElementById('table-container').style.display = 'none';
+            document.getElementById('resultado-final').style.display = 'none';
+            document.getElementById('grafica').style.display = 'none';
+            const tbody = document.querySelector('#tabla-resultados tbody');
+            tbody.innerHTML = '';
+
+            // Obtener valores
+            const funcionStr = document.getElementById('funcion').value;
+            let a = parseFloat(document.getElementById('limiteA').value);
+            let b = parseFloat(document.getElementById('limiteB').value);
+            const tol = parseFloat(document.getElementById('tolerancia').value);
+
+            // Guardamos valores originales para la gráfica
+            const a_orig = a;
+            const b_orig = b;
+
+            if (!funcionStr || isNaN(a) || isNaN(b) || isNaN(tol)) {
+                mostrarError("Por favor, completa todos los campos correctamente.");
+                return;
+            }
+
+            try {
+                const node = math.parse(funcionStr);
+                const code = node.compile();
+                const f = (x) => code.evaluate({ x: x });
+
+                let fa = f(a);
+                let fb = f(b);
+
+                if (fa * fb > 0) {
+                    mostrarError("No hay cambio de signo en el intervalo dado. f(a)*f(b) debe ser menor a 0.");
+                    return;
+                }
+
+                let c = 0;
+                let c_old = 0;
+                let Er = 100;
+                let iter = 1;
+                const maxIter = 100;
+
+                while (iter <= maxIter) {
+                    let Ea = Math.abs(b - a);
+                    
+                    // Fórmula de Regla Falsa
+                    c_old = c;
+                    c = b - (fb * (a - b)) / (fa - fb);
+                    
+                    let fc = f(c);
+                    let fafc = fa * fc;
+
+                    if (iter > 1) {
+                        Er = Math.abs((c - c_old) / c) * 100;
+                    }
+
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td>${iter}</td>
+                        <td>${a.toFixed(8)}</td>
+                        <td>${b.toFixed(8)}</td>
+                        <td>${fa.toFixed(8)}</td>
+                        <td>${fb.toFixed(8)}</td>
+                        <td>${c.toFixed(8)}</td>
+                        <td>${fc.toFixed(8)}</td>
+                        <td>${fafc.toFixed(8)}</td>
+                        <td>${iter === 1 ? '' : Er.toFixed(4)}</td>
+                        <td>${Ea.toFixed(8)}</td>
+                    `;
+                    tbody.appendChild(tr);
+
+                    if (fc === 0 || (iter > 1 && Er < tol)) {
+                        break;
+                    }
+
+                    if (fafc < 0) {
+                        b = c;
+                        fb = fc;
+                    } else {
+                        a = c;
+                        fa = fc;
+                    }
+
+                    iter++;
+                }
+
+                // --- CONFIGURACIÓN DE GRÁFICA ESTILO GEOGEBRA ---
+                const xValues = [];
+                const yValues = [];
+                
+                const rango = Math.abs(b_orig - a_orig);
+                const xMin = Math.min(a_orig, b_orig) - (rango * 3);
+                const xMax = Math.max(a_orig, b_orig) + (rango * 3);
+                const step = (xMax - xMin) / 500;
+
+                for (let i = xMin; i <= xMax; i += step) {
+                    xValues.push(i);
+                    yValues.push(f(i));
+                }
+
+                const trazoFuncion = {
+                    x: xValues,
+                    y: yValues,
+                    mode: 'lines',
+                    name: 'f(x)',
+                    line: { color: '#2A8B7A', width: 3 },
+                    hoverinfo: 'none'
+                };
+
+                const trazoRaiz = {
+                    x: [c],
+                    y: [0],
+                    mode: 'markers',
+                    name: 'Raíz',
+                    marker: { 
+                        color: 'rgba(127, 140, 141, 0.5)', 
+                        size: 14, 
+                        line: { color: '#2c3e50', width: 2 } 
+                    },
+                    hoverinfo: 'none'
+                };
+
+                const layout = {
+                    showlegend: false,
+                    xaxis: { 
+                        zeroline: true, 
+                        zerolinewidth: 2, 
+                        zerolinecolor: '#000000',
+                        gridcolor: '#e0e0e0',
+                        gridwidth: 1,
+                        showline: false
+                    },
+                    yaxis: { 
+                        zeroline: true, 
+                        zerolinewidth: 2, 
+                        zerolinecolor: '#000000',
+                        gridcolor: '#e0e0e0',
+                        gridwidth: 1,
+                        showline: false
+                    },
+                    paper_bgcolor: '#ffffff',
+                    plot_bgcolor: '#ffffff',
+                    margin: { t: 30, b: 30, l: 40, r: 40 },
+                    annotations: [{
+                        x: c,
+                        y: 0,
+                        xref: 'x',
+                        yref: 'y',
+                        text: `Raíz<br>(${c.toFixed(10)}, 0)`,
+                        showarrow: true,
+                        arrowhead: 0,
+                        ax: 0,
+                        ay: 45,
+                        bgcolor: '#ffffff',
+                        bordercolor: '#d3d3d3',
+                        borderwidth: 1,
+                        borderpad: 8,
+                        font: { size: 13, color: '#333' },
+                        shadow: 'rgba(0,0,0,0.1) 2px 2px 5px'
+                    }]
+                };
+
+                const config = { displayModeBar: false, responsive: true };
+
+                document.getElementById('grafica').style.display = 'block';
+                Plotly.newPlot('grafica', [trazoFuncion, trazoRaiz], layout, config);
+                // --- FIN DE LÓGICA DE GRÁFICA ---
+
+                document.getElementById('table-container').style.display = 'block';
+                const resultadoFinal = document.getElementById('resultado-final');
+                resultadoFinal.innerHTML = `La raíz exacta calculada es: <strong>${c.toFixed(8)}</strong>`;
+                resultadoFinal.style.display = 'block';
+
+            } catch (err) {
+                mostrarError("Error al evaluar la función. Verifica la sintaxis matemática.");
+                console.error(err);
+            }
+        }
+
+        function mostrarError(mensaje) {
+            const errorDiv = document.getElementById('error-msg');
+            errorDiv.textContent = mensaje;
+            errorDiv.style.display = 'block';
+        }
+    </script>
+</body>
+</html>

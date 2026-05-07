@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Método de la Secante</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- Importamos Math.js y Plotly.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <style>
+        .table-container {
+            width: 100%;
+            overflow-x: auto;
+            margin-top: 20px;
+            display: none;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+            white-space: nowrap;
+        }
+        th, td {
+            border: 1px solid #bdc3c7;
+            padding: 8px;
+            text-align: center;
+        }
+        th {
+            background-color: #ecf0f1;
+            color: #333;
+            font-weight: bold;
+        }
+        tr:nth-child(even) {
+            background-color: #fcfcfc;
+        }
+        .resultado-final {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #e8f8f5;
+            border-left: 5px solid #1abc9c;
+            font-weight: bold;
+            display: none;
+        }
+        /* Contenedor de gráfica estilo GeoGebra */
+        #grafica {
+            width: 100%;
+            height: 500px;
+            margin-top: 20px;
+            display: none;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container" style="max-width: 950px;">
+        <a href="index.html" class="back-link">
+            <span class="back-arrow">&#8592;</span> Regresar al Menú
+        </a>
+
+        <h2>Método de la Secante</h2>
+        
+        <div class="form-group">
+            <label>Función f(x):</label>
+            <input type="text" id="funcion" placeholder="Ej: x^2 - 3*x + exp(x) - 2">
+            <small style="color: #7f8c8d;">Usa exp(x) para exponenciales.</small>
+        </div>
+        <div class="form-group">
+            <label>Valor inicial anterior (C-1):</label>
+            <input type="number" step="any" id="x_prev" placeholder="Ej: 1">
+        </div>
+        <div class="form-group">
+            <label>Valor inicial actual (Co):</label>
+            <input type="number" step="any" id="x_curr" placeholder="Ej: 2">
+        </div>
+        <div class="form-group">
+            <label>Tolerancia de error Er%:</label>
+            <input type="number" step="any" id="tolerancia" placeholder="Ej: 0.001">
+        </div>
+        <button class="btn" onclick="calcularSecante()">Calcular Raíz</button>
+
+        <div id="error-msg" style="color: #e74c3c; margin-top: 10px; font-weight: bold; display: none;"></div>
+
+        <!-- Contenedor de la Gráfica -->
+        <div id="grafica"></div>
+
+        <!-- Contenedor de la Tabla -->
+        <div class="table-container" id="table-container">
+            <table id="tabla-resultados">
+                <thead>
+                    <tr>
+                        <th>iteración</th>
+                        <th>Ci</th>
+                        <th>f(Ci)</th>
+                        <th>Er%</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- Filas dinámicas -->
+                </tbody>
+            </table>
+        </div>
+
+        <div class="resultado-final" id="resultado-final"></div>
+    </div>
+
+    <script>
+        function calcularSecante() {
+            // Limpiar resultados anteriores
+            document.getElementById('error-msg').style.display = 'none';
+            document.getElementById('table-container').style.display = 'none';
+            document.getElementById('resultado-final').style.display = 'none';
+            document.getElementById('grafica').style.display = 'none';
+            const tbody = document.querySelector('#tabla-resultados tbody');
+            tbody.innerHTML = '';
+
+            // Obtener valores
+            const fStr = document.getElementById('funcion').value.replace(/ln/gi, 'log'); //log ln(x) ---- log10(x)
+            let x_prev = parseFloat(document.getElementById('x_prev').value); // C-1
+            let x_curr = parseFloat(document.getElementById('x_curr').value); // Co
+            const tol = parseFloat(document.getElementById('tolerancia').value);
+
+            // Guardamos los valores originales para centrar la gráfica después
+            const x_prev_orig = x_prev;
+            const x_curr_orig = x_curr;
+
+            if (!fStr || isNaN(x_prev) || isNaN(x_curr) || isNaN(tol)) {
+                mostrarError("Por favor, completa todos los campos correctamente.");
+                return;
+            }
+
+            try {
+                // Compilar función
+                const fNode = math.parse(fStr).compile();
+                const f = (x) => fNode.evaluate({ x: x });
+
+                let iter = 1;
+                const maxIter = 100;
+                let Er = 100;
+
+                while (iter <= maxIter) {
+                    let fx_prev = f(x_prev);
+                    let fx_curr = f(x_curr);
+
+                    // Evitar división por cero
+                    if (Math.abs(fx_prev - fx_curr) < 1e-15) {
+                        mostrarError("División por cero detectada. La diferencia entre f(C-1) y f(Co) es casi nula.");
+                        break;
+                    }
+
+                    // Fórmula de la Secante
+                    let x_next = x_curr - (fx_curr * (x_prev - x_curr)) / (fx_prev - fx_curr);
+                    let fx_next = f(x_next);
+
+                    let ErStr = '-';
+
+                    // Calcular Error Relativo Porcentual
+                    if (iter > 1) {
+                        Er = Math.abs((x_next - x_curr) / x_next) * 100;
+                        ErStr = Er.toFixed(6);
+                    }
+
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td>${iter}</td>
+                        <td>${x_next.toFixed(9)}</td>
+                        <td>${Math.abs(fx_next) < 0.0001 && fx_next !== 0 ? fx_next.toExponential(4) : fx_next.toFixed(6)}</td>
+                        <td>${ErStr}</td>
+                    `;
+                    tbody.appendChild(tr);
+
+                    // Condición de parada
+                    if (Math.abs(fx_next) === 0 || (iter > 1 && Er < tol)) {
+                        x_curr = x_next; 
+                        break;
+                    }
+
+                    x_prev = x_curr;
+                    x_curr = x_next;
+                    iter++;
+                }
+
+                // --- CONFIGURACIÓN DE GRÁFICA ESTILO GEOGEBRA ---
+                const xValues = [];
+                const yValues = [];
+                
+                // Definir rango de visión basado en los valores iniciales y la raíz encontrada
+                const min_x = Math.min(x_prev_orig, x_curr_orig, x_curr);
+                const max_x = Math.max(x_prev_orig, x_curr_orig, x_curr);
+                
+                // Aseguramos un margen mínimo a los lados
+                let margen = (max_x - min_x) * 0.8;
+                if (margen < 2) margen = 2; 
+
+                const xMin = min_x - margen;
+                const xMax = max_x + margen;
+                const step = (xMax - xMin) / 500;
+
+                for (let i = xMin; i <= xMax; i += step) {
+                    xValues.push(i);
+                    yValues.push(f(i));
+                }
+
+                const trazoFuncion = {
+                    x: xValues,
+                    y: yValues,
+                    mode: 'lines',
+                    name: 'f(x)',
+                    line: { color: '#2A8B7A', width: 3 },
+                    hoverinfo: 'none'
+                };
+
+                const trazoRaiz = {
+                    x: [x_curr],
+                    y: [0],
+                    mode: 'markers',
+                    name: 'Raíz',
+                    marker: { 
+                        color: 'rgba(127, 140, 141, 0.5)', 
+                        size: 14, 
+                        line: { color: '#2c3e50', width: 2 } 
+                    },
+                    hoverinfo: 'none'
+                };
+
+                const layout = {
+                    showlegend: false,
+                    xaxis: { 
+                        zeroline: true, 
+                        zerolinewidth: 2, 
+                        zerolinecolor: '#000000',
+                        gridcolor: '#e0e0e0',
+                        gridwidth: 1,
+                        showline: false
+                    },
+                    yaxis: { 
+                        zeroline: true, 
+                        zerolinewidth: 2, 
+                        zerolinecolor: '#000000',
+                        gridcolor: '#e0e0e0',
+                        gridwidth: 1,
+                        showline: false
+                    },
+                    paper_bgcolor: '#ffffff',
+                    plot_bgcolor: '#ffffff',
+                    margin: { t: 30, b: 30, l: 40, r: 40 },
+                    annotations: [{
+                        x: x_curr,
+                        y: 0,
+                        xref: 'x',
+                        yref: 'y',
+                        text: `Raíz<br>(${x_curr.toFixed(10)}, 0)`,
+                        showarrow: true,
+                        arrowhead: 0,
+                        ax: 0,
+                        ay: 45,
+                        bgcolor: '#ffffff',
+                        bordercolor: '#d3d3d3',
+                        borderwidth: 1,
+                        borderpad: 8,
+                        font: { size: 13, color: '#333' },
+                        shadow: 'rgba(0,0,0,0.1) 2px 2px 5px'
+                    }]
+                };
+
+                const config = { displayModeBar: false, responsive: true };
+
+                document.getElementById('grafica').style.display = 'block';
+                Plotly.newPlot('grafica', [trazoFuncion, trazoRaiz], layout, config);
+                // --- FIN DE LÓGICA DE GRÁFICA ---
+
+                // Mostrar resultados
+                document.getElementById('table-container').style.display = 'block';
+                const resultadoFinal = document.getElementById('resultado-final');
+                resultadoFinal.innerHTML = `La raíz exacta calculada es: <strong>${x_curr.toFixed(9)}</strong>`;
+                resultadoFinal.style.display = 'block';
+
+            } catch (err) {
+                mostrarError("Error al evaluar la función. Verifica la sintaxis (ej. usa exp(x) para e^x).");
+                console.error(err);
+            }
+        }
+
+        function mostrarError(mensaje) {
+            const errorDiv = document.getElementById('error-msg');
+            errorDiv.textContent = mensaje;
+            errorDiv.style.display = 'block';
+        }
+    </script>
+</body>
+</html>

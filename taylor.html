@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Series de Taylor</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- Importamos Math.js y Plotly.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <style>
+        .table-container { width: 100%; overflow-x: auto; margin-top: 20px; display: none; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; white-space: nowrap; }
+        th, td { border: 1px solid #bdc3c7; padding: 8px; text-align: center; }
+        th { background-color: #f39c12; color: #fff; font-weight: bold; }
+        tr:nth-child(even) { background-color: #fdf2e9; }
+        .resultado-final { margin-top: 20px; padding: 15px; background-color: #e8f8f5; border-left: 5px solid #1abc9c; display: none; font-size: 15px; }
+        #grafica { width: 100%; height: 500px; margin-top: 20px; display: none; border: 1px solid #ccc; border-radius: 4px; }
+        .derivadas-box { margin-top: 15px; padding: 10px; background-color: #f4f6f7; border-left: 4px solid #3498db; font-size: 13px; font-family: monospace; display: none; max-height: 150px; overflow-y: auto; }
+    </style>
+</head>
+<body>
+    <div class="container" style="max-width: 1000px;">
+        <a href="index.html" class="back-link">
+            <span class="back-arrow">&#8592;</span> Regresar al Menú
+        </a>
+
+        <h2>Aproximación por Series de Taylor</h2>
+        
+        <div class="form-group">
+            <label>Función f(x):</label>
+            <input type="text" id="funcion" placeholder="Ej: cos(x)">
+        </div>
+        <div style="display: flex; gap: 15px; flex-wrap: wrap;">
+            <div class="form-group" style="flex: 1;">
+                <label>Centro de expansión (Xo o a):</label>
+                <input type="number" step="any" id="x0" placeholder="Ej: 0">
+            </div>
+            <div class="form-group" style="flex: 1;">
+                <label>Punto a evaluar (x):</label>
+                <input type="number" step="any" id="x_eval" placeholder="Ej: 0.5">
+            </div>
+            <div class="form-group" style="flex: 1;">
+                <label>Grado del polinomio (n):</label>
+                <input type="number" id="gradoN" placeholder="Ej: 4" min="0" max="20">
+            </div>
+        </div>
+        <button class="btn" onclick="calcularTaylor()">Calcular Aproximación</button>
+
+        <div id="error-msg" style="color: #e74c3c; margin-top: 10px; font-weight: bold; display: none;"></div>
+        
+        <!-- Caja para mostrar las derivadas calculadas -->
+        <div id="derivadas-box" class="derivadas-box"></div>
+
+        <!-- Contenedor de la Gráfica -->
+        <div id="grafica"></div>
+
+        <!-- Contenedor de la Tabla -->
+        <div class="table-container" id="table-container">
+            <table id="tabla-resultados">
+                <thead>
+                    <tr>
+                        <th>Orden (n)</th>
+                        <th>f^n(Xo)</th>
+                        <th>Término Agregado</th>
+                        <th>Valor Aproximado</th>
+                        <th>Error Verdadero (Et%)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- Filas dinámicas -->
+                </tbody>
+            </table>
+        </div>
+
+        <div class="resultado-final" id="resultado-final"></div>
+    </div>
+
+    <script>
+        function calcularTaylor() {
+            // Limpiar UI
+            document.getElementById('error-msg').style.display = 'none';
+            document.getElementById('table-container').style.display = 'none';
+            document.getElementById('resultado-final').style.display = 'none';
+            document.getElementById('grafica').style.display = 'none';
+            document.getElementById('derivadas-box').style.display = 'none';
+            const tbody = document.querySelector('#tabla-resultados tbody');
+            tbody.innerHTML = '';
+            let derivadasHTML = "<strong>Derivadas Simbólicas Calculadas:</strong><br>";
+
+            // Obtener datos
+            const fStr = document.getElementById('funcion').value.trim();
+            const x0 = parseFloat(document.getElementById('x0').value);
+            const x_eval = parseFloat(document.getElementById('x_eval').value);
+            const n = parseInt(document.getElementById('gradoN').value);
+
+            if (!fStr || isNaN(x0) || isNaN(x_eval) || isNaN(n) || n < 0) {
+                mostrarError("Por favor, llena todos los campos. El grado 'n' debe ser un entero positivo.");
+                return;
+            }
+
+            if (n > 15) {
+                mostrarError("Por cuestiones de rendimiento, se recomienda un grado máximo de 15.");
+                return;
+            }
+
+            try {
+                // Función original
+                let currentDerivNode = math.parse(fStr);
+                const trueValue = currentDerivNode.evaluate({ x: x_eval });
+                
+                let aproximacion = 0;
+                let terminosCalculados = []; // Para graficar el polinomio después
+
+                for (let i = 0; i <= n; i++) {
+                    // Evaluar derivada actual en Xo
+                    let derivCode = currentDerivNode.compile();
+                    let fn_x0 = derivCode.evaluate({ x: x0 });
+
+                    // Mostrar derivada simbólica
+                    derivadasHTML += `f<sup>${i}</sup>(x) = ${currentDerivNode.toString()}<br>`;
+
+                    // Calcular el término de Taylor: (f^n(Xo) / n!) * (x - x0)^n
+                    let factorial = math.factorial(i);
+                    let h = x_eval - x0;
+                    let termino = (fn_x0 / factorial) * Math.pow(h, i);
+                    
+                    aproximacion += termino;
+
+                    // Guardar coeficientes para graficar
+                    terminosCalculados.push({
+                        coef: fn_x0 / factorial,
+                        exponente: i
+                    });
+
+                    // Calcular error verdadero porcentual
+                    let Et = 0;
+                    if (trueValue !== 0) {
+                        Et = Math.abs((trueValue - aproximacion) / trueValue) * 100;
+                    }
+
+                    // Insertar fila
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td>${i}</td>
+                        <td>${fn_x0.toFixed(6)}</td>
+                        <td>${termino.toExponential(6)}</td>
+                        <td>${aproximacion.toFixed(8)}</td>
+                        <td>${Et.toFixed(6)}%</td>
+                    `;
+                    tbody.appendChild(tr);
+
+                    // Preparar siguiente derivada (si no es la última iteración)
+                    if (i < n) {
+                        currentDerivNode = math.derivative(currentDerivNode, 'x');
+                    }
+                }
+
+                // Mostrar panel de derivadas
+                const divDerivadas = document.getElementById('derivadas-box');
+                divDerivadas.innerHTML = derivadasHTML;
+                divDerivadas.style.display = 'block';
+
+                // Mostrar tabla y resultado final
+                document.getElementById('table-container').style.display = 'block';
+                const resultadoFinal = document.getElementById('resultado-final');
+                resultadoFinal.innerHTML = `
+                    Valor Exacto f(${x_eval}): <strong>${trueValue.toFixed(8)}</strong><br>
+                    Valor Aproximado P_${n}(${x_eval}): <strong>${aproximacion.toFixed(8)}</strong>
+                `;
+                resultadoFinal.style.display = 'block';
+
+                // --- CONFIGURACIÓN DE GRÁFICA GEOGEBRA ---
+                // Función para evaluar el polinomio de Taylor completo en cualquier punto X
+                const evalPolinomioTaylor = (x_val) => {
+                    let y_val = 0;
+                    for (let i = 0; i <= n; i++) {
+                        y_val += terminosCalculados[i].coef * Math.pow((x_val - x0), terminosCalculados[i].exponente);
+                    }
+                    return y_val;
+                };
+
+                const fCode = math.parse(fStr).compile();
+                const evalOriginal = (x_val) => fCode.evaluate({ x: x_val });
+
+                const xValues = [];
+                const yOriginal = [];
+                const yTaylor = [];
+                
+                // Rango visual adaptativo centrado entre Xo y el punto de evaluación
+                let margen = Math.abs(x_eval - x0) * 2;
+                if (margen === 0) margen = 2; // Si se evalúa en el mismo centro
+                
+                const xMin = Math.min(x0, x_eval) - margen;
+                const xMax = Math.max(x0, x_eval) + margen;
+                const step = (xMax - xMin) / 500;
+
+                for (let i = xMin; i <= xMax; i += step) {
+                    xValues.push(i);
+                    yOriginal.push(evalOriginal(i));
+                    // Evitar que el polinomio diverja al infinito y rompa la escala de la gráfica
+                    let yT = evalPolinomioTaylor(i);
+                    if (Math.abs(yT) > 1e6) yT = null; 
+                    yTaylor.push(yT);
+                }
+
+                const trazoOriginal = {
+                    x: xValues, y: yOriginal, mode: 'lines', name: 'f(x) Exacta',
+                    line: { color: '#2A8B7A', width: 3 }, hoverinfo: 'none'
+                };
+
+                const trazoTaylor = {
+                    x: xValues, y: yTaylor, mode: 'lines', name: `P_${n}(x) Taylor`,
+                    line: { color: '#e67e22', width: 2, dash: 'dash' }, hoverinfo: 'none'
+                };
+
+                // Puntos de interés: Centro de expansión y Punto evaluado
+                const trazoPuntos = {
+                    x: [x0, x_eval], 
+                    y: [evalOriginal(x0), aproximacion], 
+                    mode: 'markers', name: 'Puntos clave',
+                    marker: { color: ['#34495e', '#e74c3c'], size: [12, 12] },
+                    hoverinfo: 'none'
+                };
+
+                const layout = {
+                    showlegend: true, legend: { x: 0.05, y: 0.95, bgcolor: 'rgba(255,255,255,0.8)' },
+                    xaxis: { zeroline: true, zerolinewidth: 2, zerolinecolor: '#000000', gridcolor: '#e0e0e0', gridwidth: 1, showline: false },
+                    yaxis: { zeroline: true, zerolinewidth: 2, zerolinecolor: '#000000', gridcolor: '#e0e0e0', gridwidth: 1, showline: false },
+                    paper_bgcolor: '#ffffff', plot_bgcolor: '#ffffff', margin: { t: 30, b: 30, l: 40, r: 40 },
+                    annotations: [
+                        {
+                            x: x0, y: evalOriginal(x0), xref: 'x', yref: 'y',
+                            text: `Centro Xo`, showarrow: true, arrowhead: 2, ax: 0, ay: 40, 
+                            font: { size: 12, color: '#333' }
+                        },
+                        {
+                            x: x_eval, y: aproximacion, xref: 'x', yref: 'y',
+                            text: `Aprox.`, showarrow: true, arrowhead: 2, ax: -30, ay: -40, 
+                            font: { size: 12, color: '#e74c3c' }
+                        }
+                    ]
+                };
+
+                const config = { displayModeBar: false, responsive: true };
+                document.getElementById('grafica').style.display = 'block';
+                Plotly.newPlot('grafica', [trazoOriginal, trazoTaylor, trazoPuntos], layout, config);
+
+            } catch (err) {
+                mostrarError("Error matemático. Verifica la función (ej. usa log(x) en lugar de ln) y asegúrate de que la función sea derivable en el centro Xo.");
+                console.error(err);
+            }
+        }
+
+        function mostrarError(mensaje) {
+            const errorDiv = document.getElementById('error-msg');
+            errorDiv.textContent = mensaje;
+            errorDiv.style.display = 'block';
+        }
+    </script>
+</body>
+</html>

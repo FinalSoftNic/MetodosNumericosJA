@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Método de Bairstow</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- Importamos Math.js y Plotly.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <style>
+        .table-container { width: 100%; overflow-x: auto; margin-top: 20px; display: none; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; white-space: nowrap; }
+        th, td { border: 1px solid #bdc3c7; padding: 8px; text-align: center; }
+        th { background-color: #d2b4de; /* Morado suave para la sección de polinomios */ color: #333; font-weight: bold; }
+        tr:nth-child(even) { background-color: #f5eef8; }
+        .resultado-final { margin-top: 20px; padding: 15px; background-color: #e8f8f5; border-left: 5px solid #1abc9c; display: none; }
+        #grafica { width: 100%; height: 500px; margin-top: 20px; display: none; border: 1px solid #ccc; border-radius: 4px; }
+        .complex-warning { color: #8e44ad; font-size: 14px; margin-top: 10px; font-style: italic; display: none; text-align: center; }
+        .raices-box { font-size: 16px; margin-top: 10px; padding: 10px; background: #fff; border: 1px dashed #1abc9c;}
+    </style>
+</head>
+<body>
+    <div class="container" style="max-width: 1050px;">
+        <a href="index.html" class="back-link">
+            <span class="back-arrow">&#8592;</span> Regresar al Menú
+        </a>
+
+        <h2>Método de Bairstow</h2>
+        
+        <div class="form-group">
+            <label>Coeficientes del polinomio (separados por coma):</label>
+            <input type="text" id="coeficientes" placeholder="Ej: 1, -2, 1 (para x^2 - 2x + 1)">
+            <small style="color: #7f8c8d;">Ordenados del grado mayor al menor (incluyendo ceros si falta un término).</small>
+        </div>
+        <div style="display: flex; gap: 15px; flex-wrap: wrap;">
+            <div class="form-group" style="flex: 1;">
+                <label>Valor inicial (r):</label>
+                <input type="number" step="any" id="r0" placeholder="Ej: -1">
+            </div>
+            <div class="form-group" style="flex: 1;">
+                <label>Valor inicial (s):</label>
+                <input type="number" step="any" id="s0" placeholder="Ej: -1">
+            </div>
+            <div class="form-group" style="flex: 1;">
+                <label>Tolerancia de error E%:</label>
+                <input type="number" step="any" id="tolerancia" placeholder="Ej: 0.001">
+            </div>
+        </div>
+        <button class="btn" onclick="calcularBairstow()">Calcular Raíces (1er Factor)</button>
+
+        <div id="error-msg" style="color: #e74c3c; margin-top: 10px; font-weight: bold; display: none;"></div>
+        
+        <div id="complex-warning" class="complex-warning">
+            * Nota: Las raíces calculadas son complejas conjugadas. La gráfica muestra el polinomio real en el plano cartesiano, pero no cruza el eje X en esos puntos.
+        </div>
+
+        <!-- Contenedor de la Gráfica -->
+        <div id="grafica"></div>
+
+        <!-- Contenedor de la Tabla -->
+        <div class="table-container" id="table-container">
+            <table id="tabla-resultados">
+                <thead>
+                    <tr>
+                        <th>iteracion</th>
+                        <th>r</th>
+                        <th>s</th>
+                        <th>Δr</th>
+                        <th>Δs</th>
+                        <th>Er% (r)</th>
+                        <th>Es% (s)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- Filas dinámicas -->
+                </tbody>
+            </table>
+        </div>
+
+        <div class="resultado-final" id="resultado-final"></div>
+    </div>
+
+    <script>
+        // Función para evaluar un polinomio dados sus coeficientes (para graficar)
+        function evalPoly(coefs, x) {
+            let result = 0;
+            let n = coefs.length - 1;
+            for (let i = 0; i <= n; i++) {
+                result += coefs[i] * Math.pow(x, n - i);
+            }
+            return result;
+        }
+
+        // Formateador visual para números complejos
+        function formatRoot(num) {
+            if (typeof num === 'number') return num.toFixed(6);
+            if (num.isComplex) return math.format(num, { notation: 'fixed', precision: 6 }).replace('i', ' i');
+            return String(num);
+        }
+
+        function calcularBairstow() {
+            document.getElementById('error-msg').style.display = 'none';
+            document.getElementById('table-container').style.display = 'none';
+            document.getElementById('resultado-final').style.display = 'none';
+            document.getElementById('grafica').style.display = 'none';
+            document.getElementById('complex-warning').style.display = 'none';
+            const tbody = document.querySelector('#tabla-resultados tbody');
+            tbody.innerHTML = '';
+
+            const coefStr = document.getElementById('coeficientes').value;
+            let r = parseFloat(document.getElementById('r0').value);
+            let s = parseFloat(document.getElementById('s0').value);
+            const tol = parseFloat(document.getElementById('tolerancia').value);
+
+            if (!coefStr || isNaN(r) || isNaN(s) || isNaN(tol)) {
+                mostrarError("Por favor, completa todos los campos correctamente.");
+                return;
+            }
+
+            // Convertir string de coeficientes a array numérico
+            let a = coefStr.split(',').map(item => parseFloat(item.trim()));
+            if (a.some(isNaN) || a.length < 3) {
+                mostrarError("Ingresa al menos 3 coeficientes numéricos válidos (grado 2 o superior).");
+                return;
+            }
+
+            let n = a.length - 1;
+            let iter = 1;
+            const maxIter = 100;
+            let Er = 100, Es = 100;
+
+            try {
+                while (iter <= maxIter) {
+                    let b = Array(n + 1).fill(0);
+                    let c = Array(n + 1).fill(0);
+
+                    // Calcular b_i
+                    for (let i = 0; i <= n; i++) {
+                        let term1 = (i - 1 >= 0) ? b[i - 1] : 0;
+                        let term2 = (i - 2 >= 0) ? b[i - 2] : 0;
+                        b[i] = a[i] + r * term1 + s * term2;
+                    }
+
+                    // Calcular c_i
+                    for (let i = 0; i < n; i++) {
+                        let term1 = (i - 1 >= 0) ? c[i - 1] : 0;
+                        let term2 = (i - 2 >= 0) ? c[i - 2] : 0;
+                        c[i] = b[i] + r * term1 + s * term2;
+                    }
+
+                    // Sistema de ecuaciones para Δr y Δs
+                    let cn2 = (n - 2 >= 0) ? c[n - 2] : 0;
+                    let cn3 = (n - 3 >= 0) ? c[n - 3] : 0;
+                    let cn1 = (n - 1 >= 0) ? c[n - 1] : 0;
+
+                    let det = cn2 * cn2 - cn1 * cn3;
+                    
+                    if (Math.abs(det) < 1e-15) {
+                        mostrarError("El determinante se hizo cero. El método diverge. Intenta con otros valores de r y s.");
+                        break;
+                    }
+
+                    let dr = (-b[n - 1] * cn2 + b[n] * cn3) / det;
+                    let ds = (-b[n] * cn2 + b[n - 1] * cn1) / det;
+
+                    r += dr;
+                    s += ds;
+
+                    if (r !== 0) Er = Math.abs(dr / r) * 100;
+                    if (s !== 0) Es = Math.abs(ds / s) * 100;
+
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td>${iter}</td>
+                        <td>${r.toFixed(6)}</td>
+                        <td>${s.toFixed(6)}</td>
+                        <td>${dr.toFixed(6)}</td>
+                        <td>${ds.toFixed(6)}</td>
+                        <td>${iter === 1 ? '-' : Er.toFixed(6)}</td>
+                        <td>${iter === 1 ? '-' : Es.toFixed(6)}</td>
+                    `;
+                    tbody.appendChild(tr);
+
+                    if (Math.max(Er, Es) < tol) {
+                        break;
+                    }
+                    iter++;
+                }
+
+                // Calcular las dos raíces a partir del factor extraído: x^2 - rx - s = 0
+                // Usando Math.js para manejar raíces complejas automáticamente
+                let rad = math.sqrt(math.add(math.pow(r, 2), math.multiply(4, s)));
+                let x1 = math.divide(math.add(r, rad), 2);
+                let x2 = math.divide(math.subtract(r, rad), 2);
+
+                document.getElementById('table-container').style.display = 'block';
+                const resultadoFinal = document.getElementById('resultado-final');
+                
+                let isComplex = (typeof x1 !== 'number' && math.abs(x1.im) > 1e-10);
+                
+                resultadoFinal.innerHTML = `
+                    <strong>Factor Cuadrático Encontrado:</strong> <br>
+                    x² - (${r.toFixed(4)})x - (${s.toFixed(4)}) = 0
+                    <div class="raices-box">
+                        <strong>Raíz 1:</strong> ${formatRoot(x1)} <br>
+                        <strong>Raíz 2:</strong> ${formatRoot(x2)}
+                    </div>
+                `;
+                resultadoFinal.style.display = 'block';
+
+                if (isComplex) {
+                    document.getElementById('complex-warning').style.display = 'block';
+                }
+
+                // --- CONFIGURACIÓN DE GRÁFICA GEOGEBRA ---
+                const xValues = [];
+                const yValues = [];
+                
+                // Determinar el centro de la gráfica (usamos la parte real de la raíz)
+                let centerPoint = typeof x1 === 'number' ? x1 : x1.re;
+                let xMin = centerPoint - 5;
+                let xMax = centerPoint + 5;
+                const step = (xMax - xMin) / 500;
+
+                for (let i = xMin; i <= xMax; i += step) {
+                    xValues.push(i);
+                    yValues.push(evalPoly(a, i));
+                }
+
+                const trazoPolinomio = {
+                    x: xValues, y: yValues, mode: 'lines', name: 'P(x)',
+                    line: { color: '#8e44ad', width: 3 }, hoverinfo: 'none'
+                };
+
+                let graficaDatos = [trazoPolinomio];
+                let annotations = [];
+
+                // Solo pintamos las marcas en el eje si las raíces son reales
+                if (!isComplex) {
+                    const trazoRaiz1 = {
+                        x: [x1], y: [0], mode: 'markers', name: 'Raíz 1',
+                        marker: { color: 'rgba(127, 140, 141, 0.5)', size: 14, line: { color: '#2c3e50', width: 2 } },
+                        hoverinfo: 'none'
+                    };
+                    const trazoRaiz2 = {
+                        x: [x2], y: [0], mode: 'markers', name: 'Raíz 2',
+                        marker: { color: 'rgba(127, 140, 141, 0.5)', size: 14, line: { color: '#2c3e50', width: 2 } },
+                        hoverinfo: 'none'
+                    };
+                    graficaDatos.push(trazoRaiz1, trazoRaiz2);
+
+                    annotations.push({
+                        x: x1, y: 0, xref: 'x', yref: 'y', text: `x1 (${x1.toFixed(3)})`,
+                        showarrow: true, arrowhead: 0, ax: -20, ay: 40, 
+                        bgcolor: '#ffffff', bordercolor: '#d3d3d3', borderwidth: 1, borderpad: 5, font: { size: 12 }
+                    });
+                    
+                    // Solo poner la segunda anotación si las raíces no son exactamente la misma (multiplicidad 2)
+                    if (Math.abs(x1 - x2) > 0.001) {
+                        annotations.push({
+                            x: x2, y: 0, xref: 'x', yref: 'y', text: `x2 (${x2.toFixed(3)})`,
+                            showarrow: true, arrowhead: 0, ax: 20, ay: -40, 
+                            bgcolor: '#ffffff', bordercolor: '#d3d3d3', borderwidth: 1, borderpad: 5, font: { size: 12 }
+                        });
+                    }
+                }
+
+                const layout = {
+                    showlegend: false,
+                    xaxis: { zeroline: true, zerolinewidth: 2, zerolinecolor: '#000000', gridcolor: '#e0e0e0', gridwidth: 1, showline: false },
+                    yaxis: { zeroline: true, zerolinewidth: 2, zerolinecolor: '#000000', gridcolor: '#e0e0e0', gridwidth: 1, showline: false },
+                    paper_bgcolor: '#ffffff', plot_bgcolor: '#ffffff', margin: { t: 30, b: 30, l: 40, r: 40 },
+                    annotations: annotations
+                };
+
+                const config = { displayModeBar: false, responsive: true };
+                document.getElementById('grafica').style.display = 'block';
+                Plotly.newPlot('grafica', graficaDatos, layout, config);
+
+            } catch (err) {
+                mostrarError("Error en el cálculo. Revisa que el formato de los coeficientes sea correcto.");
+                console.error(err);
+            }
+        }
+
+        function mostrarError(mensaje) {
+            const errorDiv = document.getElementById('error-msg');
+            errorDiv.textContent = mensaje;
+            errorDiv.style.display = 'block';
+        }
+    </script>
+</body>
+</html>

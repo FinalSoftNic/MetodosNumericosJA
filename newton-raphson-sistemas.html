@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Newton-Raphson para Sistemas Multivariables</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <style>
+        .table-container { width: 100%; overflow-x: auto; margin-top: 20px; display: none; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; white-space: nowrap; }
+        th, td { border: 1px solid #bdc3c7; padding: 8px; text-align: center; }
+        th { background-color: #34495e; color: #fff; font-weight: bold; }
+        tr:nth-child(even) { background-color: #f2f3f4; }
+        .resultado-final { margin-top: 20px; padding: 15px; background-color: #e8f8f5; border-left: 5px solid #1abc9c; display: none; font-size: 16px; color: #2c3e50; }
+        .resultado-final strong { color: #16a085; }
+        #grafica { width: 100%; height: 500px; margin-top: 20px; display: none; border: 1px solid #ccc; border-radius: 4px; }
+        
+        .jacobiano-box, .proceso-box { margin-top: 15px; padding: 15px; background-color: #fdfefe; border: 1px solid #d5d8dc; border-radius: 5px; display: none; }
+        .jacobiano-box h4, .proceso-box h3 { margin-top: 0; color: #2c3e50; border-bottom: 2px solid #34495e; padding-bottom: 5px; }
+        .matriz-j { background: #eaeded; padding: 10px; border-radius: 4px; font-family: monospace; font-size: 14px; overflow-x: auto; white-space: pre;}
+        #proceso-log { max-height: 400px; overflow-y: auto; padding-right: 10px; }
+        
+        .grid-dinamico { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 15px; margin-top: 10px; }
+        .var-badge { background: #3498db; color: white; padding: 2px 6px; border-radius: 3px; font-size: 12px; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="container" style="max-width: 1100px;">
+        <a href="index.html" class="back-link">
+            <span class="back-arrow">&#8592;</span> Regresar al Menú
+        </a>
+
+        <h2>Newton-Raphson (Sistemas Multivariables NxN)</h2>
+        
+        <!-- Combo Box para seleccionar N -->
+        <div class="form-group" style="max-width: 300px;">
+            <label>Número de Ecuaciones / Variables:</label>
+            <select id="numVariables" class="form-control" onchange="generarCampos()" style="padding: 8px; width: 100%; font-size: 16px;">
+                <option value="2" selected>2 Variables (x, y)</option>
+                <option value="3">3 Variables (x, y, z)</option>
+                <option value="4">4 Variables (x, y, z, w)</option>
+                <option value="5">5 Variables (x, y, z, w, v)</option>
+            </select>
+        </div>
+
+        <hr style="border-top: 1px solid #eee; margin: 20px 0;">
+
+        <!-- Contenedores Dinámicos -->
+        <h3 style="color: #2c3e50; margin-bottom: 5px;">Funciones del Sistema</h3>
+        <div id="contenedor-funciones" class="grid-dinamico"></div>
+
+        <h3 style="color: #2c3e50; margin-bottom: 5px; margin-top: 20px;">Valores Iniciales</h3>
+        <div id="contenedor-iniciales" class="grid-dinamico" style="margin-bottom: 20px;"></div>
+
+        <button class="btn" onclick="calcularSistemaDinamico()">Resolver Sistema NxN</button>
+
+        <div id="error-msg" style="color: #e74c3c; margin-top: 10px; font-weight: bold; display: none;"></div>
+        
+        <div id="jacobiano-box" class="jacobiano-box">
+            <h4>Matriz Jacobiana Analítica [J]</h4>
+            <div id="matriz-j-content" class="matriz-j"></div>
+        </div>
+
+        <div id="proceso-box" class="proceso-box">
+            <h3>Desarrollo Matemático Paso a Paso</h3>
+            <div id="proceso-log"></div>
+        </div>
+
+        <div class="table-container" id="table-container">
+            <table id="tabla-resultados">
+                <thead id="tabla-head">
+                    <!-- Columnas dinámicas -->
+                </thead>
+                <tbody id="tabla-body">
+                    <!-- Filas dinámicas -->
+                </tbody>
+            </table>
+        </div>
+
+        <div class="resultado-final" id="resultado-final"></div>
+        
+        <div id="grafica"></div>
+        <small id="grafica-nota" style="display: none; color: #7f8c8d; text-align: center; margin-top: 5px;">* La gráfica muestra una proyección 2D de las variables principales (X e Y).</small>
+    </div>
+
+    <script>
+        // Variables permitidas según N
+        const variablesNombres = ['x', 'y', 'z', 'w', 'v'];
+
+        // Se ejecuta al cargar la página y al cambiar el combo box
+        window.onload = generarCampos;
+
+        function generarCampos() {
+            const n = parseInt(document.getElementById('numVariables').value);
+            const vars = variablesNombres.slice(0, n);
+            
+            const contFunciones = document.getElementById('contenedor-funciones');
+            const contIniciales = document.getElementById('contenedor-iniciales');
+            
+            contFunciones.innerHTML = '';
+            contIniciales.innerHTML = '';
+
+            let placeholders = [
+                "x^2 + x*y - 10", 
+                "y + 3*x*y^2 - 57", 
+                "z + x - y^2", 
+                "w - z*x + 2", 
+                "v^2 - 1"
+            ];
+
+            for(let i = 0; i < n; i++) {
+                // Generar inputs de Funciones
+                let divF = document.createElement('div');
+                divF.className = 'form-group';
+                divF.innerHTML = `
+                    <label>Función ${i+1}: f<sub>${i+1}</sub>(${vars.join(', ')}) = 0</label>
+                    <input type="text" id="f${i}" placeholder="Ej: ${placeholders[i]}">
+                `;
+                contFunciones.appendChild(divF);
+
+                // Generar inputs de Valores iniciales
+                let divV = document.createElement('div');
+                divV.className = 'form-group';
+                divV.innerHTML = `
+                    <label>Valor inicial <span class="var-badge">${vars[i]}<sub>0</sub></span>:</label>
+                    <input type="number" step="any" id="v${i}" placeholder="Ej: 1">
+                `;
+                contIniciales.appendChild(divV);
+            }
+        }
+
+        function calcularSistemaDinamico() {
+            // Ocultar paneles anteriores
+            document.getElementById('error-msg').style.display = 'none';
+            document.getElementById('table-container').style.display = 'none';
+            document.getElementById('resultado-final').style.display = 'none';
+            document.getElementById('grafica').style.display = 'none';
+            document.getElementById('grafica-nota').style.display = 'none';
+            document.getElementById('jacobiano-box').style.display = 'none';
+            document.getElementById('proceso-box').style.display = 'none';
+            
+            const n = parseInt(document.getElementById('numVariables').value);
+            const vars = variablesNombres.slice(0, n);
+            
+            let fStrings = [];
+            let valIniciales = [];
+
+            // Recolectar datos y SANITIZAR ENTRADA
+            for(let i = 0; i < n; i++) {
+                let fValRaw = document.getElementById(`f${i}`).value.trim();
+                // Reemplazamos guiones tipográficos de Word/PDF por el menos matemático '-'
+                let fVal = fValRaw.replace(/[–—−]/g, '-');
+                let vVal = parseFloat(document.getElementById(`v${i}`).value);
+                
+                if(!fVal || isNaN(vVal)) {
+                    mostrarError(`Por favor, completa la Función ${i+1} y su valor inicial.`);
+                    return;
+                }
+                fStrings.push(fVal);
+                valIniciales.push(vVal);
+            }
+
+            const tol = 1e-6; 
+            const trayectoriaVars = Array.from({length: n}, () => []);
+            // Guardar punto inicial en trayectoria
+            for(let i=0; i<n; i++) trayectoriaVars[i].push(valIniciales[i]);
+
+            try {
+                let fNodes = [];
+                let fCompilados = [];
+                let jacobianCompilados = [];
+
+                // 1. Parsear funciones y derivar Jacobiano
+                let matrizJ_HTML = "";
+                for(let i = 0; i < n; i++) {
+                    let node = math.parse(fStrings[i]);
+                    fNodes.push(node);
+                    fCompilados.push(node.compile());
+                    
+                    let filaJ_Comp = [];
+                    for(let j = 0; j < n; j++) {
+                        let derivada = math.derivative(node, vars[j]);
+                        filaJ_Comp.push(derivada.compile());
+                        matrizJ_HTML += `∂f${i+1}/∂${vars[j]} = ${derivada.toString().padEnd(25)}  `;
+                    }
+                    matrizJ_HTML += "\n";
+                    jacobianCompilados.push(filaJ_Comp);
+                }
+
+                // Mostrar Matriz Jacobiana
+                document.getElementById('matriz-j-content').textContent = matrizJ_HTML;
+                document.getElementById('jacobiano-box').style.display = 'block';
+
+                // Configurar Tabla Dinámica
+                const thead = document.getElementById('tabla-head');
+                let headHTML = "<tr><th>iter</th>";
+                vars.forEach(v => headHTML += `<th>${v}</th>`);
+                for(let i=1; i<=n; i++) headHTML += `<th>f${i}</th>`;
+                vars.forEach(v => headHTML += `<th>Δ${v}</th>`);
+                headHTML += "<th>Error % (Max)</th></tr>";
+                thead.innerHTML = headHTML;
+                
+                const tbody = document.getElementById('tabla-body');
+                tbody.innerHTML = '';
+                const logBox = document.getElementById('proceso-log');
+                logBox.innerHTML = '';
+
+                // Bucle de Newton-Raphson
+                let iter = 1;
+                const maxIter = 50;
+                let errorMax = 100;
+                let currentVals = [...valIniciales];
+
+                while (iter <= maxIter) {
+                    let scope = {};
+                    for(let i=0; i<n; i++) scope[vars[i]] = currentVals[i];
+
+                    // Evaluar -F
+                    let F_vector = [];
+                    for(let i=0; i<n; i++) F_vector.push(-fCompilados[i].evaluate(scope));
+
+                    // Evaluar J
+                    let J_matrix = [];
+                    let jTextFormat = "";
+                    for(let i=0; i<n; i++) {
+                        let row = [];
+                        jTextFormat += "| ";
+                        for(let j=0; j<n; j++) {
+                            let val = jacobianCompilados[i][j].evaluate(scope);
+                            row.push(val);
+                            jTextFormat += val.toFixed(4).padStart(10) + " ";
+                        }
+                        jTextFormat += "|\n";
+                        J_matrix.push(row);
+                    }
+
+                    // Calcular Determinante para divergencia
+                    let det = math.det(J_matrix);
+                    if (Math.abs(det) < 1e-15) {
+                        mostrarError("Determinante Jacobiano cero. El método diverge o cayó en un punto singular.");
+                        break;
+                    }
+
+                    // Resolver Δ = J^-1 * (-F)
+                    let J_inv = math.inv(J_matrix);
+                    let deltas = math.multiply(J_inv, F_vector);
+
+                    // Imprimir Log
+                    let varsStr = currentVals.map((v, i) => `${vars[i]} = ${v.toFixed(6)}`).join(', ');
+                    let fStrLog = F_vector.map((f, i) => `-f${i+1} = ${f.toFixed(6)}`).join(', ');
+                    let dStrLog = deltas.map((d, i) => `Δ${vars[i]} = ${d.toFixed(6)}`).join(', ');
+
+                    logBox.innerHTML += `
+                        <div style="border-bottom: 1px dashed #ccc; padding-bottom: 10px; margin-bottom: 10px;">
+                            <h4 style="margin: 0 0 5px 0; color: #2980b9;">Iteración ${iter}</h4>
+                            <div style="margin-left: 10px; font-size: 14px;">
+                                <strong>1. Valores:</strong> ${varsStr}<br>
+                                <strong>2. Vector [-F]:</strong> ${fStrLog}<br>
+                                <strong>3. Matriz Evaluada [J]:</strong><br>
+                                <pre style="background: #eaeded; padding: 5px; display: inline-block; border-radius: 4px; margin: 5px 0;">${jTextFormat}</pre><br>
+                                <strong>4. Resolviendo (Δ = J⁻¹ * -F):</strong> ${dStrLog}
+                            </div>
+                        </div>
+                    `;
+
+                    // Actualizar valores y calcular error
+                    errorMax = 0;
+                    let nextVals = [];
+                    for(let i=0; i<n; i++) {
+                        let newVal = currentVals[i] + deltas[i];
+                        nextVals.push(newVal);
+                        trayectoriaVars[i].push(newVal);
+                        
+                        let err = Math.abs(deltas[i] / newVal) * 100;
+                        if(err > errorMax) errorMax = err;
+                    }
+
+                    // Agregar Fila a la tabla
+                    let tr = document.createElement('tr');
+                    let rowHTML = `<td>${iter}</td>`;
+                    nextVals.forEach(v => rowHTML += `<td>${v.toFixed(6)}</td>`);
+                    F_vector.forEach(f => rowHTML += `<td>${(-f).toExponential(4)}</td>`);
+                    deltas.forEach(d => rowHTML += `<td>${d.toFixed(6)}</td>`);
+                    rowHTML += `<td>${iter === 1 ? '-' : errorMax.toFixed(6)}</td>`;
+                    tr.innerHTML = rowHTML;
+                    tbody.appendChild(tr);
+
+                    // Condición de parada
+                    let maxF = Math.max(...F_vector.map(Math.abs));
+                    if (maxF < 1e-10 || (iter > 1 && errorMax < tol)) {
+                        currentVals = [...nextVals];
+                        break;
+                    }
+
+                    currentVals = [...nextVals];
+                    iter++;
+                }
+
+                // Mostrar Paneles
+                document.getElementById('proceso-box').style.display = 'block';
+                document.getElementById('table-container').style.display = 'block';
+                
+                // Mostrar Resultado Final dinámico
+                const resFinal = document.getElementById('resultado-final');
+                let finalHTML = `<div style="font-size: 18px; margin-bottom: 10px;">Solución del Sistema:</div>`;
+                for(let i=0; i<n; i++) {
+                    finalHTML += `<strong>${vars[i].toUpperCase()} = </strong> ${currentVals[i].toFixed(8)} <br>`;
+                }
+                resFinal.innerHTML = finalHTML;
+                resFinal.style.display = 'block';
+
+                // --- GRAFICAR (Proyección en 2D) ---
+                const trazoTrayectoria = {
+                    x: trayectoriaVars[0],
+                    y: trayectoriaVars[1],
+                    mode: 'lines+markers+text',
+                    name: 'Ruta (X, Y)',
+                    line: { color: '#2A8B7A', width: 2, shape: 'spline' },
+                    marker: { color: '#34495e', size: 8 },
+                    text: trayectoriaVars[0].map((_, i) => i === 0 ? 'Inicio' : (i === trayectoriaVars[0].length - 1 ? 'Raíz' : '')),
+                    textposition: 'top center',
+                    textfont: { color: '#e74c3c', size: 14, weight: 'bold' }
+                };
+
+                const layout = {
+                    title: `Trayectoria de Convergencia (Plano X-Y)`,
+                    xaxis: { title: 'Valores de X', zeroline: true, zerolinewidth: 2, zerolinecolor: '#000000', gridcolor: '#e0e0e0' },
+                    yaxis: { title: 'Valores de Y', zeroline: true, zerolinewidth: 2, zerolinecolor: '#000000', gridcolor: '#e0e0e0' },
+                    paper_bgcolor: '#ffffff', plot_bgcolor: '#ffffff', margin: { t: 50, b: 50, l: 50, r: 50 }
+                };
+
+                document.getElementById('grafica').style.display = 'block';
+                if(n > 2) document.getElementById('grafica-nota').style.display = 'block';
+                Plotly.newPlot('grafica', [trazoTrayectoria], layout, { displayModeBar: false, responsive: true });
+
+            } catch (err) {
+                mostrarError("Error matemático: " + err.message + ". Verifica que uses las variables correctas (x, y, z...).");
+                console.error(err);
+            }
+        }
+
+        function mostrarError(mensaje) {
+            const errorDiv = document.getElementById('error-msg');
+            errorDiv.textContent = mensaje;
+            errorDiv.style.display = 'block';
+        }
+    </script>
+</body>
+</html>

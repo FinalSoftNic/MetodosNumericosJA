@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Método de Müller</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- Importamos Math.js para manejar funciones y números complejos -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <style>
+        .table-container { width: 100%; overflow-x: auto; margin-top: 20px; display: none; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; white-space: nowrap; }
+        th, td { border: 1px solid #bdc3c7; padding: 8px; text-align: center; }
+        th { background-color: #d2b4de; /* Morado suave para la sección de polinomios */ color: #333; font-weight: bold; }
+        tr:nth-child(even) { background-color: #f5eef8; }
+        .resultado-final { margin-top: 20px; padding: 15px; background-color: #e8f8f5; border-left: 5px solid #1abc9c; font-weight: bold; display: none; }
+        #grafica { width: 100%; height: 500px; margin-top: 20px; display: none; border: 1px solid #ccc; border-radius: 4px; }
+        .complex-warning { color: #8e44ad; font-size: 14px; margin-top: 10px; font-style: italic; display: none; text-align: center; }
+    </style>
+</head>
+<body>
+    <div class="container" style="max-width: 1050px;">
+        <a href="index.html" class="back-link">
+            <span class="back-arrow">&#8592;</span> Regresar al Menú
+        </a>
+
+        <h2>Método de Müller</h2>
+        
+        <div class="form-group">
+            <label>Función f(x):</label>
+            <input type="text" id="funcion" placeholder="Ej: x^3 - 13*x - 12">
+        </div>
+        <div style="display: flex; gap: 15px; flex-wrap: wrap;">
+            <div class="form-group" style="flex: 1;">
+                <label>Valor inicial (Xo):</label>
+                <input type="number" step="any" id="x0" placeholder="Ej: 4.5">
+            </div>
+            <div class="form-group" style="flex: 1;">
+                <label>Valor inicial (X1):</label>
+                <input type="number" step="any" id="x1" placeholder="Ej: 5.5">
+            </div>
+            <div class="form-group" style="flex: 1;">
+                <label>Valor inicial (X2):</label>
+                <input type="number" step="any" id="x2" placeholder="Ej: 5">
+            </div>
+        </div>
+        <div class="form-group">
+            <label>Tolerancia de error E%:</label>
+            <input type="number" step="any" id="tolerancia" placeholder="Ej: 0.001">
+        </div>
+        <button class="btn" onclick="calcularMuller()">Calcular Raíz</button>
+
+        <div id="error-msg" style="color: #e74c3c; margin-top: 10px; font-weight: bold; display: none;"></div>
+        
+        <div id="complex-warning" class="complex-warning">
+            * Nota: La raíz calculada es un número complejo. La gráfica muestra la función real, pero el punto de intersección está en el plano imaginario.
+        </div>
+
+        <!-- Contenedor de la Gráfica -->
+        <div id="grafica"></div>
+
+        <!-- Contenedor de la Tabla -->
+        <div class="table-container" id="table-container">
+            <table id="tabla-resultados">
+                <thead>
+                    <tr>
+                        <th>iteracion</th>
+                        <th>x0</th>
+                        <th>x1</th>
+                        <th>x2</th>
+                        <th>x3 (Nueva Raíz)</th>
+                        <th>f(x3)</th>
+                        <th>Er%</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- Filas dinámicas -->
+                </tbody>
+            </table>
+        </div>
+
+        <div class="resultado-final" id="resultado-final"></div>
+    </div>
+
+    <script>
+        // Función para formatear números reales o complejos
+        function formatNumber(num) {
+            if (typeof num === 'number') return num.toFixed(6);
+            if (num.isComplex) return math.format(num, { notation: 'fixed', precision: 6 });
+            return String(num);
+        }
+
+        // Función para calcular la magnitud (valor absoluto) para el error
+        function calcMagnitude(num) {
+            if (typeof num === 'number') return Math.abs(num);
+            if (num.isComplex) return num.toPolar().r; // Magnitud del número complejo
+            return 0;
+        }
+
+        function calcularMuller() {
+            document.getElementById('error-msg').style.display = 'none';
+            document.getElementById('table-container').style.display = 'none';
+            document.getElementById('resultado-final').style.display = 'none';
+            document.getElementById('grafica').style.display = 'none';
+            document.getElementById('complex-warning').style.display = 'none';
+            const tbody = document.querySelector('#tabla-resultados tbody');
+            tbody.innerHTML = '';
+
+            const fStr = document.getElementById('funcion').value;
+            let x0 = parseFloat(document.getElementById('x0').value);
+            let x1 = parseFloat(document.getElementById('x1').value);
+            let x2 = parseFloat(document.getElementById('x2').value);
+            const tol = parseFloat(document.getElementById('tolerancia').value);
+
+            // Guardamos un valor inicial real para el centrado de la gráfica
+            const xRef = x2; 
+
+            if (!fStr || isNaN(x0) || isNaN(x1) || isNaN(x2) || isNaN(tol)) {
+                mostrarError("Por favor, completa todos los campos correctamente.");
+                return;
+            }
+
+            try {
+                const code = math.parse(fStr).compile();
+                const f = (x) => code.evaluate({ x: x });
+
+                let iter = 1;
+                const maxIter = 100;
+                let Ep = 100;
+                let x3 = 0;
+
+                while (iter <= maxIter) {
+                    // Evaluaciones de f(x)
+                    let fx0 = f(x0);
+                    let fx1 = f(x1);
+                    let fx2 = f(x2);
+
+                    // Componentes de Müller
+                    let h0 = math.subtract(x1, x0);
+                    let h1 = math.subtract(x2, x1);
+
+                    if (calcMagnitude(h0) === 0 || calcMagnitude(h1) === 0) {
+                        mostrarError("Error: Los puntos iniciales no pueden ser idénticos.");
+                        break;
+                    }
+
+                    let delta0 = math.divide(math.subtract(fx1, fx0), h0);
+                    let delta1 = math.divide(math.subtract(fx2, fx1), h1);
+
+                    let a = math.divide(math.subtract(delta1, delta0), math.add(h1, h0));
+                    let b = math.add(math.multiply(a, h1), delta1);
+                    let c = fx2;
+
+                    // Radicando: b^2 - 4ac (Math.js maneja raíces negativas como complejos automáticamente)
+                    let b2 = math.pow(b, 2);
+                    let four_ac = math.multiply(4, math.multiply(a, c));
+                    let rad = math.sqrt(math.subtract(b2, four_ac));
+
+                    // Elegir el signo del denominador para maximizar el valor absoluto
+                    let denPos = math.add(b, rad);
+                    let denNeg = math.subtract(b, rad);
+                    
+                    let den = calcMagnitude(denPos) > calcMagnitude(denNeg) ? denPos : denNeg;
+
+                    if (calcMagnitude(den) === 0) {
+                        mostrarError("Denominador cero, posible raíz múltiple anómala.");
+                        break;
+                    }
+
+                    let dx = math.divide(math.multiply(-2, c), den);
+                    x3 = math.add(x2, dx);
+                    
+                    let fx3 = f(x3);
+
+                    // Calcular Error Relativo Porcentual
+                    let diff = math.subtract(x3, x2);
+                    Ep = (calcMagnitude(diff) / calcMagnitude(x3)) * 100;
+
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td>${iter}</td>
+                        <td>${formatNumber(x0)}</td>
+                        <td>${formatNumber(x1)}</td>
+                        <td>${formatNumber(x2)}</td>
+                        <td style="font-weight: bold; color: #8e44ad;">${formatNumber(x3)}</td>
+                        <td>${formatNumber(fx3)}</td>
+                        <td>${Ep.toFixed(6)}</td>
+                    `;
+                    tbody.appendChild(tr);
+
+                    if (calcMagnitude(fx3) === 0 || Ep < tol) {
+                        break;
+                    }
+
+                    // Actualizar puntos para siguiente iteración
+                    x0 = x1;
+                    x1 = x2;
+                    x2 = x3;
+                    iter++;
+                }
+
+                document.getElementById('table-container').style.display = 'block';
+                const resultadoFinal = document.getElementById('resultado-final');
+                resultadoFinal.innerHTML = `La raíz calculada es: <strong>${formatNumber(x3)}</strong>`;
+                resultadoFinal.style.display = 'block';
+
+                // --- CONFIGURACIÓN DE GRÁFICA ---
+                let esCompleja = typeof x3 !== 'number' && math.abs(x3.im) > 1e-10;
+                if (esCompleja) {
+                    document.getElementById('complex-warning').style.display = 'block';
+                }
+
+                const xValues = [];
+                const yValues = [];
+                
+                // Rango visual basado en el eje Real
+                let rootRealPart = typeof x3 === 'number' ? x3 : x3.re;
+                let rango = Math.abs(rootRealPart - xRef);
+                if (rango < 1) rango = 3; 
+
+                const xMin = Math.min(xRef, rootRealPart) - rango;
+                const xMax = Math.max(xRef, rootRealPart) + rango;
+                const step = (xMax - xMin) / 500;
+
+                for (let i = xMin; i <= xMax; i += step) {
+                    xValues.push(i);
+                    // Solo podemos graficar números reales
+                    let evalY = f(i);
+                    yValues.push(typeof evalY === 'number' ? evalY : evalY.re); 
+                }
+
+                const trazoFuncion = {
+                    x: xValues, y: yValues, mode: 'lines', name: 'f(x)',
+                    line: { color: '#8e44ad', width: 3 }, hoverinfo: 'none'
+                };
+
+                let graficaDatos = [trazoFuncion];
+                let annotations = [];
+
+                // Si la raíz es real, la pintamos en el eje X
+                if (!esCompleja) {
+                    const trazoRaiz = {
+                        x: [rootRealPart], y: [0], mode: 'markers', name: 'Raíz',
+                        marker: { color: 'rgba(127, 140, 141, 0.5)', size: 14, line: { color: '#2c3e50', width: 2 } },
+                        hoverinfo: 'none'
+                    };
+                    graficaDatos.push(trazoRaiz);
+
+                    annotations.push({
+                        x: rootRealPart, y: 0, xref: 'x', yref: 'y',
+                        text: `Raíz Real<br>(${rootRealPart.toFixed(6)}, 0)`,
+                        showarrow: true, arrowhead: 0, ax: 0, ay: 45, 
+                        bgcolor: '#ffffff', bordercolor: '#d3d3d3', borderwidth: 1, borderpad: 8,
+                        font: { size: 13, color: '#333' }
+                    });
+                }
+
+                const layout = {
+                    showlegend: false,
+                    xaxis: { zeroline: true, zerolinewidth: 2, zerolinecolor: '#000000', gridcolor: '#e0e0e0', gridwidth: 1, showline: false },
+                    yaxis: { zeroline: true, zerolinewidth: 2, zerolinecolor: '#000000', gridcolor: '#e0e0e0', gridwidth: 1, showline: false },
+                    paper_bgcolor: '#ffffff', plot_bgcolor: '#ffffff', margin: { t: 30, b: 30, l: 40, r: 40 },
+                    annotations: annotations
+                };
+
+                const config = { displayModeBar: false, responsive: true };
+                document.getElementById('grafica').style.display = 'block';
+                Plotly.newPlot('grafica', graficaDatos, layout, config);
+
+            } catch (err) {
+                mostrarError("Error al evaluar la función. Verifica la sintaxis matemática.");
+                console.error(err);
+            }
+        }
+
+        function mostrarError(mensaje) {
+            const errorDiv = document.getElementById('error-msg');
+            errorDiv.textContent = mensaje;
+            errorDiv.style.display = 'block';
+        }
+    </script>
+</body>
+</html>

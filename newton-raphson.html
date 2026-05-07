@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Newton-Raphson</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- Importamos Math.js y Plotly.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <style>
+        .table-container {
+            width: 100%;
+            overflow-x: auto;
+            margin-top: 20px;
+            display: none;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+            white-space: nowrap;
+        }
+        th, td {
+            border: 1px solid #bdc3c7;
+            padding: 8px;
+            text-align: center;
+        }
+        th {
+            background-color: #ffe699; /* Amarillo similar al Excel */
+            color: #333;
+            font-weight: bold;
+        }
+        tr:nth-child(even) {
+            background-color: #fffdf2;
+        }
+        .resultado-final {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #e8f8f5;
+            border-left: 5px solid #1abc9c;
+            font-weight: bold;
+            display: none;
+        }
+        .derivada-info {
+            margin-top: 10px;
+            font-style: italic;
+            color: #2980b9;
+            text-align: center;
+        }
+        /* Contenedor de gráfica estilo GeoGebra */
+        #grafica {
+            width: 100%;
+            height: 500px;
+            margin-top: 20px;
+            display: none;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container" style="max-width: 950px;">
+        <a href="index.html" class="back-link">
+            <span class="back-arrow">&#8592;</span> Regresar al Menú
+        </a>
+
+        <h2>Método de Newton-Raphson</h2>
+        
+        <div class="form-group">
+            <label>Función f(x):</label>
+            <input type="text" id="funcion" placeholder="Ej: exp(-x) - x">
+            <small style="color: #7f8c8d;">Usa exp(x) para exponenciales o funciones trigonométricas en inglés (sin, cos).</small>
+        </div>
+        <div class="form-group">
+            <label>Valor inicial (xi):</label>
+            <input type="number" step="any" id="xi">
+        </div>
+        <div class="form-group">
+            <label>Tolerancia de error E%:</label>
+            <input type="number" step="any" id="tolerancia" placeholder="Ej: 0.001">
+        </div>
+        <button class="btn" onclick="calcularNewton()">Calcular Raíz</button>
+
+        <div id="error-msg" style="color: #e74c3c; margin-top: 10px; font-weight: bold; display: none;"></div>
+        
+        <!-- Aquí mostraremos la derivada calculada por el programa -->
+        <div id="derivada-info" class="derivada-info" style="display: none;"></div>
+
+        <!-- Contenedor de la Gráfica -->
+        <div id="grafica"></div>
+
+        <!-- Contenedor de la Tabla -->
+        <div class="table-container" id="table-container">
+            <table id="tabla-resultados">
+                <thead>
+                    <tr>
+                        <th>iteracion</th>
+                        <th>xi</th>
+                        <th>f(x)</th>
+                        <th>f'(x)</th>
+                        <th>xn</th>
+                        <th>Ea</th>
+                        <th>E%</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- Filas dinámicas -->
+                </tbody>
+            </table>
+        </div>
+
+        <div class="resultado-final" id="resultado-final"></div>
+    </div>
+
+    <script>
+        function calcularNewton() {
+            // Limpiar resultados
+            document.getElementById('error-msg').style.display = 'none';
+            document.getElementById('table-container').style.display = 'none';
+            document.getElementById('resultado-final').style.display = 'none';
+            document.getElementById('derivada-info').style.display = 'none';
+            document.getElementById('grafica').style.display = 'none';
+            const tbody = document.querySelector('#tabla-resultados tbody');
+            tbody.innerHTML = '';
+
+            // Obtener valores
+            const fStr = document.getElementById('funcion').value;
+            let xi = parseFloat(document.getElementById('xi').value);
+            const tol = parseFloat(document.getElementById('tolerancia').value);
+
+            // Guardamos el valor original para calcular el rango de la gráfica
+            const xi_orig = xi;
+
+            if (!fStr || isNaN(xi) || isNaN(tol)) {
+                mostrarError("Por favor, completa todos los campos correctamente.");
+                return;
+            }
+
+            try {
+                // Parsear la función original
+                const fNode = math.parse(fStr);
+                
+                // Calcular la derivada automáticamente usando Math.js
+                const dfNode = math.derivative(fNode, 'x');
+                
+                // Mostrar en pantalla la derivada que el sistema calculó
+                const derivadaInfo = document.getElementById('derivada-info');
+                derivadaInfo.innerHTML = `Derivada calculada automáticamente: <strong>f'(x) = ${dfNode.toString()}</strong>`;
+                derivadaInfo.style.display = 'block';
+
+                // Compilar ambas funciones para evaluarlas
+                const fCode = fNode.compile();
+                const dfCode = dfNode.compile();
+                
+                const f = (x) => fCode.evaluate({ x: x });
+                const df = (x) => dfCode.evaluate({ x: x });
+
+                let iter = 1;
+                const maxIter = 100;
+                let xi_prev = 0;
+                let Ep = 100; // Error porcentual
+
+                while (iter <= maxIter) {
+                    let fxi = f(xi);
+                    let dfxi = df(xi);
+
+                    // Evitar división por cero
+                    if (Math.abs(dfxi) < 1e-15) {
+                        mostrarError("La derivada es cero o demasiado cercana a cero. El método diverge.");
+                        break;
+                    }
+
+                    // Fórmula de Newton-Raphson
+                    let xn = xi - (fxi / dfxi);
+                    
+                    let Ea = '';
+                    let EpStr = '';
+
+                    // Cálculos de error a partir de la iteración 2
+                    if (iter > 1) {
+                        Ea = Math.abs(xi - xi_prev);
+                        Ep = Math.abs((xi - xi_prev) / xi) * 100;
+                        EpStr = Ep.toFixed(8);
+                    }
+
+                    // Crear fila
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td>${iter}</td>
+                        <td>${xi.toFixed(8)}</td>
+                        <td>${fxi.toExponential(8)}</td>
+                        <td>${dfxi.toFixed(8)}</td>
+                        <td>${xn.toFixed(8)}</td>
+                        <td>${iter === 1 ? '' : Ea.toFixed(8)}</td>
+                        <td>${iter === 1 ? '' : EpStr}</td>
+                    `;
+                    tbody.appendChild(tr);
+
+                    // Condición de parada
+                    if (Math.abs(fxi) === 0 || (iter > 1 && Ep < tol)) {
+                        xi = xn; // Actualizamos para imprimir el resultado final correcto
+                        break;
+                    }
+
+                    // Preparar siguiente iteración
+                    xi_prev = xi;
+                    xi = xn;
+                    iter++;
+                }
+
+                // --- CONFIGURACIÓN DE GRÁFICA ESTILO GEOGEBRA ---
+                const xValues = [];
+                const yValues = [];
+                
+                // Calculamos un rango adecuado basado en el valor inicial y la raíz final
+                let rango = Math.abs(xi - xi_orig);
+                // Si la raíz encontrada está muy cerca del punto inicial, damos un rango por defecto visual de 2
+                if (rango < 1) rango = 2; 
+
+                const xMin = Math.min(xi_orig, xi) - rango;
+                const xMax = Math.max(xi_orig, xi) + rango;
+                const step = (xMax - xMin) / 500;
+
+                for (let i = xMin; i <= xMax; i += step) {
+                    xValues.push(i);
+                    yValues.push(f(i));
+                }
+
+                const trazoFuncion = {
+                    x: xValues,
+                    y: yValues,
+                    mode: 'lines',
+                    name: 'f(x)',
+                    line: { color: '#2A8B7A', width: 3 },
+                    hoverinfo: 'none'
+                };
+
+                const trazoRaiz = {
+                    x: [xi],
+                    y: [0],
+                    mode: 'markers',
+                    name: 'Raíz',
+                    marker: { 
+                        color: 'rgba(127, 140, 141, 0.5)', 
+                        size: 14, 
+                        line: { color: '#2c3e50', width: 2 } 
+                    },
+                    hoverinfo: 'none'
+                };
+
+                const layout = {
+                    showlegend: false,
+                    xaxis: { 
+                        zeroline: true, 
+                        zerolinewidth: 2, 
+                        zerolinecolor: '#000000',
+                        gridcolor: '#e0e0e0',
+                        gridwidth: 1,
+                        showline: false
+                    },
+                    yaxis: { 
+                        zeroline: true, 
+                        zerolinewidth: 2, 
+                        zerolinecolor: '#000000',
+                        gridcolor: '#e0e0e0',
+                        gridwidth: 1,
+                        showline: false
+                    },
+                    paper_bgcolor: '#ffffff',
+                    plot_bgcolor: '#ffffff',
+                    margin: { t: 30, b: 30, l: 40, r: 40 },
+                    annotations: [{
+                        x: xi,
+                        y: 0,
+                        xref: 'x',
+                        yref: 'y',
+                        text: `Raíz<br>(${xi.toFixed(10)}, 0)`,
+                        showarrow: true,
+                        arrowhead: 0,
+                        ax: 0,
+                        ay: 45,
+                        bgcolor: '#ffffff',
+                        bordercolor: '#d3d3d3',
+                        borderwidth: 1,
+                        borderpad: 8,
+                        font: { size: 13, color: '#333' },
+                        shadow: 'rgba(0,0,0,0.1) 2px 2px 5px'
+                    }]
+                };
+
+                const config = { displayModeBar: false, responsive: true };
+
+                document.getElementById('grafica').style.display = 'block';
+                Plotly.newPlot('grafica', [trazoFuncion, trazoRaiz], layout, config);
+                // --- FIN DE LÓGICA DE GRÁFICA ---
+
+                // Mostrar resultados de la tabla y la raíz
+                document.getElementById('table-container').style.display = 'block';
+                const resultadoFinal = document.getElementById('resultado-final');
+                resultadoFinal.innerHTML = `La raíz exacta calculada es: <strong>${xi.toFixed(8)}</strong>`;
+                resultadoFinal.style.display = 'block';
+
+            } catch (err) {
+                mostrarError("Error al evaluar las funciones o graficar. Verifica la sintaxis.");
+                console.error(err);
+            }
+        }
+
+        function mostrarError(mensaje) {
+            const errorDiv = document.getElementById('error-msg');
+            errorDiv.textContent = mensaje;
+            errorDiv.style.display = 'block';
+        }
+    </script>
+</body>
+</html>
